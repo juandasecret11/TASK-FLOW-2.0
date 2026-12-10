@@ -104,8 +104,7 @@ async function initializeStorage() {
     connectTimeout: 5000,
     dateStrings: true,
     supportBigNumbers: true,
-    bigNumberStrings: true,
-    charset: "utf8mb4"
+    bigNumberStrings: true
   });
   await pool.query("SELECT 1");
   await pool.query("SELECT id FROM tasks_v2 LIMIT 0");
