@@ -2,11 +2,15 @@
   "name": "task-flow",
   "version": "1.0.0",
   "private": true,
-  "description": "Sistema local para gestionar tareas con persistencia en archivo JSON",
+  "description": "Sistema local de gestión de tareas con base de datos MySQL",
   "scripts": {
     "start": "node server.js"
+  },
+  "dependencies": {
+    "mysql2": "3.26.4"
   },
   "engines": {
     "node": ">=18"
   }
 }
+
