@@ -1,43 +1,47 @@
 # TASK FLOW
 
-Sistema local para planificar actividades, hacer seguimiento de pendientes y consultar el progreso.
+Aplicación local para crear, organizar y hacer seguimiento de tareas. La interfaz funciona en el navegador, el servidor está hecho con Node.js y los datos se guardan en MySQL.
 
-## Empezar en Windows 11
+## Requisitos
 
-1. Instala Node.js 18 o superior si el equipo aún no lo tiene.
-2. Abre la carpeta `TASK FLOW`.
-3. Haz doble clic en `Iniciar_TASK_FLOW.bat`.
-4. Cuando la ventana diga que TASK FLOW está listo, abre <http://127.0.0.1:4173>.
-5. Mantén abierta la ventana del iniciador mientras usas la aplicación.
+- Windows 11.
+- Node.js 18 o superior.
+- MySQL Server 8 en ejecución. MySQL Workbench sirve para ejecutar el esquema, pero no es necesario dejar Workbench abierto mientras se usa la aplicación.
+- Conexión a Internet en el primer inicio para instalar el conector `mysql2` si aún no está instalado.
 
-No necesita Java, Maven, MySQL ni `npm install`. La aplicación usa solo Node.js y los módulos que ya vienen con él.
+## Preparación inicial
 
-## Qué permite hacer
+1. Abre MySQL Workbench y conéctate a tu servidor local.
+2. Abre `database/schema.sql` y ejecútalo una vez. Crea `taskflow_db.tasks_v2`; la tabla anterior `tasks` queda intacta.
+3. Haz doble clic en `Iniciar_TASK_FLOW.bat`. La primera vez crea `.env` a partir de `.env.example` y lo abre en el Bloc de notas.
+4. En `.env`, escribe la contraseña de MySQL después de `DB_PASSWORD=`. Si tu usuario `root` no tiene contraseña, deja ese valor vacío. Guarda y cierra el Bloc de notas.
+5. Vuelve a abrir `Iniciar_TASK_FLOW.bat`. Instalará `mysql2` automáticamente si hace falta y arrancará el servidor.
+6. Entra a <http://127.0.0.1:4173>. Mantén abierta la ventana negra mientras usas la aplicación.
 
-- Crear tareas con categoría, fecha límite y prioridad.
-- Editar, completar, reabrir y eliminar tareas.
+`Iniciar_TASK_FLOW.bat` necesita conexión a Internet solo para instalar `mysql2` la primera vez. La contraseña queda en `.env`, archivo excluido de Git.
+
+## Funciones
+
+- Crear, editar, completar, reabrir y eliminar tareas.
+- Guardar título, categoría, fecha límite y prioridad.
 - Buscar por nombre o categoría y filtrar por estado.
-- Ver panel principal, pendientes, completadas y estadísticas.
-- Consultar totales, progreso, categorías, prioridades y tareas atrasadas.
-- Alternar tema claro y oscuro.
-- Usar la interfaz desde computador o celular.
+- Consultar panel, pendientes, completadas y estadísticas.
+- Usar la interfaz en computador o celular.
 
-Las tareas se guardan localmente en `data/tasks.json`; siguen ahí al cerrar el navegador o reiniciar la aplicación. El servidor escucha solo en este equipo (`127.0.0.1`), por lo que no publica la lista en Internet.
+## Estructura
 
-## Archivos principales
+- `public/`: interfaz HTML, CSS y JavaScript.
+- `server.js`: servidor Node.js y API con consultas parametrizadas a MySQL.
+- `database/schema.sql`: tabla `tasks_v2` para esta versión.
+- `.env.example`: plantilla de conexión; la contraseña se configura en `.env` local.
+- `Iniciar_TASK_FLOW.bat`: preparación e inicio en Windows.
 
-- `server.js`: servidor local, API y almacenamiento de tareas.
-- `public/index.html`: estructura y formulario.
-- `public/styles.css`: diseño adaptable y temas.
-- `public/app.js`: navegación y acciones de la interfaz.
-- `data/tasks.json`: archivo que se crea al iniciar y conserva las tareas.
+## Solución de problemas
 
-## Si no abre
+- **No se conecta:** confirma que el servicio MySQL esté iniciado y revisa `DB_HOST`, `DB_PORT`, `DB_USER` y `DB_PASSWORD` en `.env`.
+- **No existe `tasks_v2`:** vuelve a ejecutar `database/schema.sql` desde Workbench.
+- **No encuentra `mysql2`:** abre la carpeta con Internet y ejecuta nuevamente `Iniciar_TASK_FLOW.bat` para instalar la dependencia.
+- **El puerto 4173 está ocupado:** cierra otra ventana de TASK FLOW y vuelve a iniciar.
 
-- Si aparece que no se encuentra Node.js, instala la versión LTS desde <https://nodejs.org/> y vuelve a iniciar.
-- Si el puerto 4173 ya está ocupado, cierra la otra ventana de TASK FLOW y vuelve a intentarlo.
-- Si Windows muestra una pregunta de firewall, la aplicación solo necesita ejecutarse localmente; cancela el permiso de acceso a redes públicas.
+Para detener la aplicación, presiona `Ctrl+C` en la ventana negra del servidor.
 
-## Preparado para GitHub
-
-El proyecto incluye `.gitignore` para no subir `data/tasks.json` con tareas personales. Aún no tiene repositorio ni se ha subido a GitHub.
