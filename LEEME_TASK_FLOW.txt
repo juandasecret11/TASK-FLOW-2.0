@@ -1,16 +1,21 @@
-TASK FLOW — INICIO RÁPIDO
+TASK FLOW - INICIO RAPIDO
 
-REQUISITO
-- Node.js 18 o superior.
+PRIMERA VEZ
+1. Inicia el servicio MySQL en Windows.
+2. En MySQL Workbench, abre database\schema.sql y presiona el rayo para ejecutarlo.
+   Se crea taskflow_db.tasks_v2. La tabla anterior tasks no se modifica.
+3. Haz doble clic en Iniciar_TASK_FLOW.bat.
+4. Se abrira .env en el Bloc de notas. Escribe tu clave despues de DB_PASSWORD=.
+   Si root no tiene clave, deja el valor vacio. Guarda y cierra.
+5. Abre otra vez Iniciar_TASK_FLOW.bat. En el primer inicio instalara mysql2
+   (necesita Internet para descargar esa dependencia).
+6. Cuando diga que TASK FLOW esta listo, abre http://127.0.0.1:4173.
 
-PARA ABRIR
-1. Haz doble clic en Iniciar_TASK_FLOW.bat.
-2. Cuando indique que está listo, abre http://127.0.0.1:4173.
-3. Mantén abierta la ventana negra mientras trabajas.
-4. Para apagar la aplicación, presiona Ctrl+C en esa ventana.
+USO DIARIO
+- Confirma que el servicio MySQL esta iniciado.
+- Haz doble clic en Iniciar_TASK_FLOW.bat y abre la direccion local.
+- Mantén abierta la ventana mientras usas la aplicacion.
+- Para detenerla, presiona Ctrl+C.
 
-No requiere Java, Maven, MySQL, npm install ni conexión a Internet.
-Las tareas quedan guardadas en data\tasks.json.
+La clave queda en .env, solo en este equipo. No compartas ese archivo ni lo subas.
 
-PARA EXPONER
-Muestra el panel, crea una tarea, búscala, complétala, revisa Pendientes y Estadísticas y recarga la página para confirmar que se conserva.
