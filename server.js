@@ -3,16 +3,16 @@
 const http = require("node:http");
 const path = require("node:path");
 const fs = require("node:fs/promises");
-const { randomUUID } = require("node:crypto");
 
 const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, "public");
-const DATA_DIR = path.join(ROOT, "data");
-const DATA_FILE = path.join(DATA_DIR, "tasks.json");
+const ENV_FILE = path.join(ROOT, ".env");
 const HOST = "127.0.0.1";
 const PORT = Number(process.env.PORT || 4173);
 const MAX_BODY_BYTES = 1024 * 1024;
 const VALID_PRIORITIES = new Set(["Baja", "Media", "Alta"]);
+const TASK_COLUMNS = "id, title, category, due_date, priority, done, created_at, updated_at";
+let pool;
 
 class ApiError extends Error {
   constructor(status, message) {
@@ -31,29 +31,84 @@ function sendJson(response, status, value) {
 }
 
 function sendError(response, error) {
-  const status = error instanceof ApiError ? error.status : 500;
-  if (status === 500) console.error("Error de TASK FLOW:", error);
+  const databaseFailure = error && (error.code === "ECONNREFUSED" || error.code === "ER_ACCESS_DENIED_ERROR"
+    || error.code === "ER_BAD_DB_ERROR" || error.code === "ER_NO_SUCH_TABLE"
+    || error.code === "PROTOCOL_CONNECTION_LOST" || error.code === "ETIMEDOUT");
+  const status = error instanceof ApiError ? error.status : databaseFailure ? 503 : 500;
+  if (status === 500) console.error("Error de TASK FLOW:", error?.message || error);
+  if (databaseFailure) console.error(`Error de MySQL (${error.code}). Revisa .env, MySQL y database/schema.sql.`);
   sendJson(response, status, {
-    error: error instanceof ApiError ? error.message : "Ocurrió un error local al procesar la solicitud."
+    error: error instanceof ApiError ? error.message : databaseFailure
+      ? "No se pudo acceder a MySQL. Revisa que el servidor esté iniciado, los datos de .env y que hayas ejecutado database/schema.sql."
+      : "Ocurrió un error local al procesar la solicitud."
   });
 }
 
-async function readTasks() {
-  const content = await fs.readFile(DATA_FILE, "utf8");
-  const tasks = JSON.parse(content);
-  if (!Array.isArray(tasks)) throw new Error("El archivo local de tareas no contiene una lista válida.");
-  return tasks;
-}
-
-async function saveTasks(tasks) {
-  const temporaryFile = path.join(DATA_DIR, `tasks-${process.pid}-${randomUUID()}.tmp`);
+function loadEnvironmentFile() {
+  let contents;
   try {
-    await fs.writeFile(temporaryFile, `${JSON.stringify(tasks, null, 2)}\n`, "utf8");
-    await fs.rename(temporaryFile, DATA_FILE);
+    contents = require("node:fs").readFileSync(ENV_FILE, "utf8");
   } catch (error) {
-    await fs.rm(temporaryFile, { force: true }).catch(() => {});
+    if (error.code === "ENOENT") throw new Error("Falta el archivo .env. Copia .env.example como .env y configura tu conexión a MySQL.");
     throw error;
   }
+
+  for (const line of contents.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const separator = trimmed.indexOf("=");
+    if (separator < 1) continue;
+    const key = trimmed.slice(0, separator).trim();
+    let value = trimmed.slice(separator + 1).trim();
+    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+      value = value.slice(1, -1);
+    }
+    if (!Object.hasOwn(process.env, key)) process.env[key] = value;
+  }
+}
+
+function mapTask(row) {
+  const sqlDateTime = (value) => String(value).replace(" ", "T");
+  return {
+    id: String(row.id),
+    title: row.title,
+    category: row.category,
+    dueDate: row.due_date || null,
+    priority: row.priority,
+    done: Boolean(row.done),
+    createdAt: sqlDateTime(row.created_at),
+    updatedAt: sqlDateTime(row.updated_at)
+  };
+}
+
+async function initializeStorage() {
+  loadEnvironmentFile();
+  let mysql;
+  try {
+    mysql = require("mysql2/promise");
+  } catch (error) {
+    if (error.code === "MODULE_NOT_FOUND") {
+      throw new Error("Falta instalar mysql2. Ejecuta npm install en la carpeta TASK FLOW.");
+    }
+    throw error;
+  }
+
+  pool = mysql.createPool({
+    host: process.env.DB_HOST || "127.0.0.1",
+    port: Number(process.env.DB_PORT || 3306),
+    database: process.env.DB_NAME || "taskflow_db",
+    user: process.env.DB_USER || "root",
+    password: process.env.DB_PASSWORD || "",
+    waitForConnections: true,
+    connectionLimit: 5,
+    connectTimeout: 5000,
+    dateStrings: true,
+    supportBigNumbers: true,
+    bigNumberStrings: true,
+    charset: "utf8mb4"
+  });
+  await pool.query("SELECT 1");
+  await pool.query("SELECT id FROM tasks_v2 LIMIT 0");
 }
 
 async function initializeStorage() {
@@ -120,44 +175,36 @@ function normalizeTask(body, existing = null) {
   if (typeof done !== "boolean") throw new ApiError(400, "El estado de la tarea no es válido.");
 
   return {
-    id: existing?.id || randomUUID(),
     title,
     category,
     dueDate,
     priority,
-    done,
-    createdAt: existing?.createdAt || new Date().toISOString(),
-    updatedAt: new Date().toISOString()
+    done
   };
-}
-
-let mutationQueue = Promise.resolve();
-function serializeMutation(operation) {
-  const result = mutationQueue.then(operation);
-  mutationQueue = result.catch(() => {});
-  return result;
 }
 
 async function handleApi(request, response, pathname) {
   if (request.method === "GET" && pathname === "/api/health") {
-    sendJson(response, 200, { status: "ok", storage: "archivo local" });
+    await pool.query("SELECT 1");
+    sendJson(response, 200, { status: "ok", storage: "MySQL conectado" });
     return;
   }
 
   if (request.method === "GET" && pathname === "/api/tasks") {
-    sendJson(response, 200, await readTasks());
+    const [rows] = await pool.query(`SELECT ${TASK_COLUMNS} FROM tasks_v2 ORDER BY created_at DESC, id DESC`);
+    sendJson(response, 200, rows.map(mapTask));
     return;
   }
 
   if (request.method === "POST" && pathname === "/api/tasks") {
     const body = await readRequestJson(request);
     const task = normalizeTask(body);
-    const created = await serializeMutation(async () => {
-      const tasks = await readTasks();
-      tasks.push(task);
-      await saveTasks(tasks);
-      return task;
-    });
+    const [result] = await pool.execute(
+      "INSERT INTO tasks_v2 (title, category, due_date, priority, done) VALUES (?, ?, ?, ?, ?)",
+      [task.title, task.category, task.dueDate, task.priority, task.done]
+    );
+    const [rows] = await pool.execute(`SELECT ${TASK_COLUMNS} FROM tasks_v2 WHERE id = ?`, [result.insertId]);
+    const created = mapTask(rows[0]);
     sendJson(response, 201, created);
     return;
   }
@@ -165,30 +212,27 @@ async function handleApi(request, response, pathname) {
   const taskMatch = pathname.match(/^\/api\/tasks\/([^/]+)$/);
   if (taskMatch) {
     const taskId = decodeURIComponent(taskMatch[1]);
+    if (!/^\d+$/.test(taskId)) throw new ApiError(404, "No encontramos esa tarea.");
 
     if (request.method === "PATCH") {
       const body = await readRequestJson(request);
-      const updated = await serializeMutation(async () => {
-        const tasks = await readTasks();
-        const index = tasks.findIndex((task) => task.id === taskId);
-        if (index < 0) throw new ApiError(404, "No encontramos esa tarea.");
-        const task = normalizeTask(body, tasks[index]);
-        tasks[index] = task;
-        await saveTasks(tasks);
-        return task;
-      });
+      const [currentRows] = await pool.execute(`SELECT ${TASK_COLUMNS} FROM tasks_v2 WHERE id = ?`, [taskId]);
+      if (!currentRows.length) throw new ApiError(404, "No encontramos esa tarea.");
+      const current = mapTask(currentRows[0]);
+      const task = normalizeTask(body, current);
+      await pool.execute(
+        "UPDATE tasks_v2 SET title = ?, category = ?, due_date = ?, priority = ?, done = ? WHERE id = ?",
+        [task.title, task.category, task.dueDate, task.priority, task.done, taskId]
+      );
+      const [updatedRows] = await pool.execute(`SELECT ${TASK_COLUMNS} FROM tasks_v2 WHERE id = ?`, [taskId]);
+      const updated = mapTask(updatedRows[0]);
       sendJson(response, 200, updated);
       return;
     }
 
     if (request.method === "DELETE") {
-      const deleted = await serializeMutation(async () => {
-        const tasks = await readTasks();
-        const index = tasks.findIndex((task) => task.id === taskId);
-        if (index < 0) throw new ApiError(404, "No encontramos esa tarea.");
-        tasks.splice(index, 1);
-        await saveTasks(tasks);
-      });
+      const [result] = await pool.execute("DELETE FROM tasks_v2 WHERE id = ?", [taskId]);
+      if (!result.affectedRows) throw new ApiError(404, "No encontramos esa tarea.");
       sendJson(response, 200, { deleted: true });
       return;
     }
@@ -268,10 +312,16 @@ initializeStorage()
   .then(() => server.listen(PORT, HOST, () => {
     console.log("TASK FLOW está listo.");
     console.log(`Abre en tu navegador: http://${HOST}:${PORT}`);
-    console.log("Los cambios se guardan en data/tasks.json.");
+    console.log(`Base de datos: ${process.env.DB_NAME || "taskflow_db"} (tabla tasks_v2).`);
     console.log("Para detenerlo, presiona Ctrl+C en esta ventana.");
   }))
   .catch((error) => {
-    console.error("No se pudo preparar el archivo local de tareas:", error.message);
+    console.error("No se pudo conectar TASK FLOW con MySQL:", error.message);
+    if (error.code === "ECONNREFUSED" || error.code === "ER_ACCESS_DENIED_ERROR"
+      || error.code === "ER_BAD_DB_ERROR" || error.code === "ER_NO_SUCH_TABLE"
+      || error.code === "PROTOCOL_CONNECTION_LOST" || error.code === "ETIMEDOUT") {
+      console.error("Comprueba que MySQL esté iniciado, revisa los valores de .env y ejecuta database/schema.sql en MySQL Workbench.");
+    }
     process.exitCode = 1;
   });
+
