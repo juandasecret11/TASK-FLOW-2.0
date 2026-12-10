@@ -1,0 +1,16 @@
+TASK FLOW — INICIO RÁPIDO
+
+REQUISITO
+- Node.js 18 o superior.
+
+PARA ABRIR
+1. Haz doble clic en Iniciar_TASK_FLOW.bat.
+2. Cuando indique que está listo, abre http://127.0.0.1:4173.
+3. Mantén abierta la ventana negra mientras trabajas.
+4. Para apagar la aplicación, presiona Ctrl+C en esa ventana.
+
+No requiere Java, Maven, MySQL, npm install ni conexión a Internet.
+Las tareas quedan guardadas en data\tasks.json.
+
+PARA EXPONER
+Muestra el panel, crea una tarea, búscala, complétala, revisa Pendientes y Estadísticas y recarga la página para confirmar que se conserva.
