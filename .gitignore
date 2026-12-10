@@ -2,6 +2,8 @@ node_modules/
 .env
 .env.*
 !.env.example
+data/tasks.json
+data/*.tmp
 .DS_Store
 Thumbs.db
 
