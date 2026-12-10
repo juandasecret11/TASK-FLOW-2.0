@@ -1,0 +1,12 @@
+{
+  "name": "task-flow",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sistema local para gestionar tareas con persistencia en archivo JSON",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
