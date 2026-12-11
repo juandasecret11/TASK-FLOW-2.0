@@ -110,19 +110,6 @@ async function initializeStorage() {
   await pool.query("SELECT id FROM tasks_v2 LIMIT 0");
 }
 
-async function initializeStorage() {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  try {
-    await readTasks();
-  } catch (error) {
-    if (error.code === "ENOENT") {
-      await fs.writeFile(DATA_FILE, "[]\n", "utf8");
-      return;
-    }
-    throw error;
-  }
-}
-
 async function readRequestJson(request) {
   if (!(request.headers["content-type"] || "").toLowerCase().includes("application/json")) {
     throw new ApiError(415, "La solicitud debe enviarse como JSON.");
